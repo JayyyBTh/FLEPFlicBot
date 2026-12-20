@@ -1,4 +1,4 @@
-import { KEYWORDS } from "./keywords";
+import { KEYWORDS, ALWAYS_DELETE_PHRASES } from "./keywords";
 
 export interface Env {
   BOT_TOKEN: string;
@@ -161,6 +161,11 @@ function makeWholeWordRe(kw: string): RegExp {
   );
 }
 
+function matchAlwaysDelete(text: string): string | undefined {
+  const t = normalizeForMatch(text);
+  return ALWAYS_DELETE_PHRASES.find((p) => makeWholeWordRe(normalizeForMatch(p)).test(t));
+}
+
 function shouldDelete(text: string): { matched: boolean; keyword?: string } {
   const t = normalizeForMatch(text);
 
@@ -236,6 +241,37 @@ export default {
 
     const from = msg.from;
 if (!from?.id) return new Response("OK", { status: 200 });
+
+// Always delete known phishing phrases, for every user, regardless of
+// probation state (e.g. "The chat ... is being transferred / Tap the button below").
+const dangerousPhrase = matchAlwaysDelete(text);
+if (dangerousPhrase) {
+  await tgCall(env, "deleteMessage", {
+    chat_id: msg.chat.id,
+    message_id: msg.message_id,
+  });
+
+  const chatLabel =
+    msg.chat?.title ??
+    (msg.chat?.username ? `@${msg.chat.username}` : String(msg.chat?.id));
+  const userLabel =
+    from.username
+      ? `@${from.username}`
+      : `${from.first_name ?? ""} ${from.last_name ?? ""}`.trim() || String(from.id);
+  const preview = text.length > 200 ? text.slice(0, 200) + "…" : text;
+
+  await sendLog(
+    env,
+    [
+      `🚨 Deleted (dangerous link, no probation)`,
+      `Chat: ${chatLabel}`,
+      `User: ${userLabel} (id ${from.id})`,
+      `Phrase: ${dangerousPhrase}`,
+      `Text: ${preview}`,
+    ].join("\n")
+  );
+  return new Response("OK", { status: 200 });
+}
 
 const seenCount = await bumpUserSeenCount(env, from.id);
 

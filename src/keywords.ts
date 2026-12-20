@@ -28,3 +28,11 @@ export const KEYWORDS = [
   "jpy",
   "usd",	
 ];
+
+// Phrases that are ALWAYS deleted, for every user, ignoring the 5-message
+// probation. These match the "chat is being transferred" phishing message
+// that links to a malicious bot/mini-app.
+export const ALWAYS_DELETE_PHRASES = [
+  "is being transferred",
+  "tap the button below",
+];
